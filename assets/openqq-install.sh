@@ -5,7 +5,7 @@
 set -euo pipefail
 umask 077
 
-OPENQQ_VERSION="${OPENQQ_VERSION:-v0.4.0}"
+OPENQQ_VERSION="${OPENQQ_VERSION:-Latest}"
 OPENQQ_COMMIT="${OPENQQ_COMMIT:-1f86aa3}"
 OPENQQ_DIR="${OPENQQ_DIR:-/root/OpenQQ}"
 OPENQQ_STATE_DIR="${OPENQQ_STATE_DIR:-/root/.openqq-android}"
@@ -254,10 +254,10 @@ PY
   fi
 
   rm -rf "$OPENQQ_DIR"
-  log "Cloning OpenQQ ${OPENQQ_VERSION}"
+  log "Cloning OpenQQ Latest"
   local repo="https://github.com/feijx3/OpenQQ.git"
-  if ! git clone --branch "$OPENQQ_VERSION" --depth 1 "$(proxy_url "$repo")" "$OPENQQ_DIR"; then
-    git clone --branch "$OPENQQ_VERSION" --depth 1 "$repo" "$OPENQQ_DIR" ||
+  if ! git clone  --depth 1 "$(proxy_url "$repo")" "$OPENQQ_DIR"; then
+    git clone  --depth 1 "$repo" "$OPENQQ_DIR" ||
       fail 'could not clone OpenQQ'
   fi
   git -C "$OPENQQ_DIR" checkout --detach "$OPENQQ_COMMIT" >/dev/null 2>&1 || true

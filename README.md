@@ -1,4 +1,4 @@
-
+[**OpenQQ**](https://github.com/OpenQQ/OpenQQ)上游已删库，本仓库停止更新。
 
 ## 🙏 致谢
 感谢以下开源项目为本 App 提供基础支持：
