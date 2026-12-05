@@ -350,7 +350,7 @@ fast_astrbot() {
   [ -x "$HOME/.local/bin/uv" ] || fast_uv
   command -v curl >/dev/null 2>&1 || return 0
   tag="$(timeout 30 git ls-remote --tags --sort='-v:refname' 'https://github.com/AstrBotDevs/AstrBot.git' 2>/dev/null \
-        | awk -F/ '{print $3}' | sed 's/\^{}//g' | grep -E '^v?[0-9]+(\.[0-9]+){1,2}$' | head -n 1)"
+        | awk -F/ '{print $3}' | sed 's/\^{}//g' | grep -E '^v?[0-9]+(\.[0-9]+){1,2}$' | head -n 1 || true)"
   tag="${tag:-master}"
   tarball="$HOME/.cache/astrbot-src-${tag}.tar.gz"
   mkdir -p "$HOME/.cache"
@@ -377,10 +377,15 @@ fast_astrbot() {
 }
 
 fast_prepare() {
+  # 快速通道是尽力而为：任何失败都必须静默回落，不能触发 set -e 中止主流程
+  set +e
+  set +o pipefail
   case "${1:-}" in
     uv) fast_uv ;;
     astrbot) fast_uv; fast_astrbot ;;
   esac
+  set -o pipefail
+  set -e
   return 0
 }
 main() {

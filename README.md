@@ -260,6 +260,20 @@ OpenQQ 提供了一整套机器人开发和管理工具：
 
 ---
 
+## ⚡ 安装加速（2026-12-05）
+
+真正执行安装的是 bootstrap 下载的签名安装器，所以加速通道加在 APK 自带的
+`assets/astrbot-installer-bootstrap.sh` 里，在调用签名安装器之前先做一次更快的准备：
+
+- **uv**：优先 `curl -LsSf https://astral.sh/uv/install.sh | sh`（装到 `~/.local/bin`，与安装器布局一致）
+- **AstrBot**：优先用 codeload 的源码 tarball + 国内 PyPI 镜像（清华）跑 `uv sync`，
+  签名安装器随后看到 `~/AstrBot` 已存在就跳过 `git clone` 和依赖解析
+
+快速通道是尽力而为：任何一步失败都会静默回落到原安装流程；设置
+`ASTRBOT_SKIP_FAST_INSTALLERS=1` 可以整体关闭。
+
+---
+
 ## 🧱 从源码编译
 
 项目包含 `normal` 和 `profileTest` 两个 product flavor。编译时必须显式指定 flavor，否则 Flutter 会因找不到默认的 `app-release.apk` 而报 `Gradle build failed to produce an .apk file`（实际上 APK 已生成，只是文件名带 flavor 后缀）：
