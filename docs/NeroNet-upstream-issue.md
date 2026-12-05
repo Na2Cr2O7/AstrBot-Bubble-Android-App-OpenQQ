@@ -26,9 +26,9 @@
 | 显示 | Xvfb :1 + x11vnc + noVNC（扫码登录用） |
 
 未使用 root：该设备 Magisk 的 `su` 的 `CapEff` 为 0，`chroot`/`mount --bind`/`unshare -m` 均不可用，
-所以只能在 PRoot 里跑（这也是本 issue 的背景：不少 Android App 用 PRoot 分发 Linux 环境）。
+所以只能在 PRoot 里跑（这也是本 issue 的背景：不少 Android App 由于厂商限制，root 成本非常高，只能改用 PRoot 分发 Linux 环境）。
 
-## 我们做的两处兼容补丁（JS 层）
+## ~~我们~~DeepSeek做的两处兼容补丁（JS 层）
 
 PRoot 有两个 `/proc` 特性会让原版无法认领自己启动的 QQ：
 

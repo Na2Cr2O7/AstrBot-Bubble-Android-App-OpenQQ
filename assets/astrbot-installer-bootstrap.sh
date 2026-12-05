@@ -319,6 +319,70 @@ Usage:
 EOF
 }
 
+# ---------------------------------------------------------------------------
+# 官方安装脚本快速通道（在调用签名安装器之前先做一次更快的准备）
+#   uv      : https://astral.sh/uv/install.sh 装到 ~/.local/bin，布局与安装器一致
+#   AstrBot : 先用 codeload tarball + 国内 PyPI 镜像铺好 ~/AstrBot 与 .venv，
+#             签名安装器随后会跳过慢速的 git clone 与依赖解析
+# 设置 ASTRBOT_SKIP_FAST_INSTALLERS=1 可关闭。
+# ---------------------------------------------------------------------------
+fast_uv() {
+  [ "${ASTRBOT_SKIP_FAST_INSTALLERS:-0}" = "1" ] && return 0
+  [ -x "$HOME/.local/bin/uv" ] && return 0
+  command -v curl >/dev/null 2>&1 || return 0
+  log 'Fast path: installing uv via https://astral.sh/uv/install.sh'
+  if timeout 600 sh -c 'curl -LsSf https://astral.sh/uv/install.sh | sh' >>"$HOME/uv-official-install.log" 2>&1 &&
+     [ -x "$HOME/.local/bin/uv" ]; then
+    log 'Fast path: uv installed by the official script.'
+    grep -q '\.local/bin' "$HOME/.bashrc" 2>/dev/null || echo 'export PATH=$HOME/.local/bin:$PATH' >> "$HOME/.bashrc"
+  else
+    log 'Fast path: official uv install failed; the signed installer will handle it.'
+  fi
+  return 0
+}
+
+fast_astrbot() {
+  [ "${ASTRBOT_SKIP_FAST_INSTALLERS:-0}" = "1" ] && return 0
+  local dir="$HOME/AstrBot" tarball tag
+  if [ -d "$dir" ] && [ -f "$dir/main.py" ] && [ -f "$dir/pyproject.toml" ]; then
+    return 0
+  fi
+  [ -x "$HOME/.local/bin/uv" ] || fast_uv
+  command -v curl >/dev/null 2>&1 || return 0
+  tag="$(timeout 30 git ls-remote --tags --sort='-v:refname' 'https://github.com/AstrBotDevs/AstrBot.git' 2>/dev/null \
+        | awk -F/ '{print $3}' | sed 's/\^{}//g' | grep -E '^v?[0-9]+(\.[0-9]+){1,2}$' | head -n 1)"
+  tag="${tag:-master}"
+  tarball="$HOME/.cache/astrbot-src-${tag}.tar.gz"
+  mkdir -p "$HOME/.cache"
+  log "Fast path: downloading AstrBot source tarball for $tag"
+  if curl -fL --retry 2 --connect-timeout 20 --max-time 900 \
+        "https://codeload.github.com/AstrBotDevs/AstrBot/tar.gz/${tag}" -o "$tarball" &&
+     mkdir -p "${dir}.fast" &&
+     tar -xzf "$tarball" -C "${dir}.fast" --strip-components=1; then
+    rm -rf "$dir"
+    mv "${dir}.fast" "$dir"
+    rm -f "$tarball"
+    log 'Fast path: AstrBot source ready.'
+    if [ ! -d "$dir/.venv" ] && [ -x "$HOME/.local/bin/uv" ]; then
+      log 'Fast path: syncing AstrBot dependencies from the China PyPI mirror'
+      ( cd "$dir" && UV_DEFAULT_INDEX="${ASTRBOT_PYPI_INDEX:-https://pypi.tuna.tsinghua.edu.cn/simple}" \
+          "$HOME/.local/bin/uv" sync ) >>"$HOME/astrbot-fast-sync.log" 2>&1 ||
+        log 'Fast path: uv sync failed; the signed installer will retry.'
+    fi
+  else
+    rm -rf "${dir}.fast" "$tarball"
+    log 'Fast path: tarball download failed; the signed installer will clone instead.'
+  fi
+  return 0
+}
+
+fast_prepare() {
+  case "${1:-}" in
+    uv) fast_uv ;;
+    astrbot) fast_uv; fast_astrbot ;;
+  esac
+  return 0
+}
 main() {
   local command="${1:---help}"
   case "$command" in
@@ -347,6 +411,9 @@ main() {
     --run)
       shift
       require_installer
+      fast_step=""
+      if [ "${1:-}" = "--step" ]; then fast_step="${2:-}"; fi
+      fast_prepare "$fast_step"
       exec "$CURRENT_SCRIPT" "$@"
       ;;
     --help|-h|help) usage ;;
