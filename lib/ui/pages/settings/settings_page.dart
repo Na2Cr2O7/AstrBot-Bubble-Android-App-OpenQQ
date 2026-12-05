@@ -1133,35 +1133,6 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  /// NeroNet 接入验证入口（实验）：让用户在「当前会话」或「非 root 会话」下跑 spike。
-  Future<void> _showNeroNetSpikeDialog(BuildContext context) async {
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('NeroNet 接入验证'),
-        content: const Text(
-          '需要先把 NeroNet-2.1.2-linux-arm64.tar.gz 与 scripts/neronet-spike.sh '
-          '放到手机 Download 目录。\n\n'
-          '「当前会话」用 proot -0（root）执行，可验证 setpriv 降权是否可行；\n'
-          '「非 root 会话」用 proot -i 1000:1000 执行，对应评估文档的方案 A。\n\n'
-          '结果会写入 /sdcard/Download/neronet-spike-*.txt。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop('root'),
-            child: const Text('当前会话'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop('noroot'),
-            child: const Text('非 root 会话'),
-          ),
-        ],
-      ),
-    );
-    if (action == null) return;
-    await Get.find<HomeController>().runNeroNetSpike(nonRoot: action == 'noroot');
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -1179,12 +1150,7 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: const Text('检查环境、进程、连接和 AstrBot 配置'),
           onTap: () => showDiagnosticDialog(context, Get.find<HomeController>()),
         ),
-        ListTile(
-          leading: const Icon(Icons.science_outlined),
-          title: const Text('NeroNet 接入验证（实验）'),
-          subtitle: const Text('跑 neronet-spike.sh，检查 uid、注入与启动条件'),
-          onTap: () => _showNeroNetSpikeDialog(context),
-        ),
+
         ListTile(
           leading: const Icon(Icons.info_outline),
           title: const Text('软件版本'),

@@ -461,3 +461,41 @@ bash /sdcard/Download/neronet-spike.sh
 报告里同时记录了这几件关键事实，便于判断后续风险：
 `stat /proc/self` 的 uid、`setpriv` 三个 stat 结果、`test-neronet.sh` 的输出、
 `start.sh` 尾部日志、`5100/status` JSON、`5099` 的 HTTP 码、以及 QQ 进程是否被拉起。
+
+## 12. 停用决定（2026-12-05，风险事件）
+
+**结论：NeroNet 在这台设备上彻底停用，App 里不再保留任何入口或资产。**
+
+### 12.1 风险事件
+
+扫码登录后，QQ 弹出提示：
+
+> 设备存在外挂或其他软件影响 QQ 正常使用
+
+「设备管理」里显示最后登录 **今天 10:57**。时间线对照：
+
+| 时间 | 发生了什么 |
+|---|---|
+| 10:46–10:53 | NeroNet 首次接入：注入 `neronet_live_binding.so`、hook `wrapper.node`，因 `NERONET_PUSH_REGISTRATION_FAILED` **在 1 小时内强制重启 QQ 3 次** |
+| 10:51–10:52 | 用户扫码登录（就是 10:57 那条记录的登录上下文） |
+| 11:03–11:05 | 清缓存后再次接入，又**强制重启 QQ 3 次** |
+| 12:00+ | 改用 OpenQQ（CAMUNVS fork），QQ 进程内只有 `openqq-bootstrap.so`，`neronet` 映射数为 0 |
+| 14:00 | QQ 正常在线：`get_login_info` = 1692860991，`get_status` = online/good |
+
+判断：QQ 风控针对的是「客户端被注入/修改」这类行为本身，不会区分具体项目；但 **NeroNet 是唯一会强制重启 QQ、并直接 hook `wrapper.node`（闭源 `.so`）的组件**，
+且两次共 6 次重启都发生在登录前后，时间点与风控提示高度吻合。OpenQQ 的 bootstrap 是该 App 长期使用的方案（用户此前测试通过 v0.5.0），本次运行期间进程内也没有 NeroNet 的任何映射。
+
+### 12.2 已执行的清理
+
+- 进程：`index.mjs supervisor` / NeroNet 相关进程全部结束
+- 容器内：`/root/NeroNet-spike`（17M，含 `data/`、绑定缓存、部署配置）、`~/.cache/NeroNet`、`/root/neronet-*.mjs|.sh` 已删除
+- 手机 Download：`NeroNet-2.1.2-*.tar.gz`、`neronet-spike*.sh`、诊断 jsonl/log 已删除
+- App：设置页「NeroNet 接入验证（实验）」入口、`runNeroNetSpike()`、`assets/neronet-spike.sh`、`assets/neronet-proot-patch.mjs` 已移除
+- 保留：本文件、`scripts/neronet-spike.sh`、`scripts/neronet-proot-patch.mjs`、`docs/NeroNet-upstream-issue.md`（用于复现与跟进上游，不随 APK 分发）
+
+### 12.3 后续规则
+
+1. 该 QQ 号不再用于任何注入类桥接的**试验**；若要继续测试，请用小号
+2. 登录态保持期间不要再手动/自动重启 QQ
+3. 关注 QQ 安全中心（手机QQ → 设置 → 账号安全 → 设备管理 / aq.qq.com）的风险解除流程
+4. 若上游修复 proot 兼容（issue #21），重启用前先在小号上验证，并避免"强制重启 QQ"这类行为
