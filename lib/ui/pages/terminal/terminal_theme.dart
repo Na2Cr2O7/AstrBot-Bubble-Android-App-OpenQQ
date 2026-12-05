@@ -7,7 +7,7 @@ class ManjaroTerminalTheme extends TerminalTheme {
     super.cursor = const Color(0xaaf6f5f4),
     super.selection = const Color(0XAAAEAFAD),
     super.foreground = const Color(0xffe5e5e5),
-    super.background = const Color(0xff1c1c1e),
+    super.background = const Color(0xff0C0C0C),
     super.black = const Color(0xff241f31),
     super.white = const Color(0xffc0bfbc),
     super.red = const Color(0xffc01c28),

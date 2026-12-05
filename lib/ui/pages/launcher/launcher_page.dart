@@ -1344,13 +1344,7 @@ class _LauncherPageState extends State<LauncherPage>
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
-              const SizedBox(height: 8),
-              Text(
-                'OpenQQ 更新较频繁，建议定期在环境管理中重装以获取最新版本。',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
+
               const SizedBox(height: 12),
               Row(
                 children: [

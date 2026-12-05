@@ -10,6 +10,7 @@ import 'dart:async';
 import 'generated/l10n.dart';
 import 'core/services/foreground_service.dart';
 import 'ui/routes/app_routes.dart';
+import 'core/config/theme_preferences.dart';
 
 // Notice: behavior will submit Device
 
@@ -53,7 +54,22 @@ class AstrBot extends StatefulWidget {
 }
 
 class _AstrBotState extends State<AstrBot> with WidgetsBindingObserver {
+  static const MethodChannel _themeChannel = MethodChannel('astrbot_channel');
   Timer? _serviceMonitorTimer;
+
+  /// Android 12+ 的系统强调色；拿不到就保持 null（走自定义主题色）。
+  Color? _systemAccent;
+
+  Future<void> _loadSystemAccent() async {
+    try {
+      final value = await _themeChannel.invokeMethod<int>('system_accent');
+      if (value != null && mounted) {
+        setState(() => _systemAccent = Color(value));
+      }
+    } catch (_) {
+      // 旧系统或通道不可用时忽略
+    }
+  }
 
   @override
   void initState() {
@@ -62,6 +78,7 @@ class _AstrBotState extends State<AstrBot> with WidgetsBindingObserver {
 
     // 启动服务状态监听器，定期检查服务是否运行
     _startServiceMonitor();
+    _loadSystemAccent();
   }
 
   /// 启动服务状态监听器
@@ -111,26 +128,81 @@ class _AstrBotState extends State<AstrBot> with WidgetsBindingObserver {
     }
   }
 
+  ThemeData _theme(ColorScheme scheme) {
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: scheme.surface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        surfaceTintColor: scheme.surfaceTint,
+        elevation: 0,
+        centerTitle: false,
+      ),
+      cardTheme: CardThemeData(
+        color: scheme.surfaceContainerHigh,
+        surfaceTintColor: scheme.surfaceTint,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        margin: EdgeInsets.zero,
+      ),
+      listTileTheme: const ListTileThemeData(
+        contentPadding: EdgeInsets.symmetric(horizontal: 20),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+      ),
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant,
+        space: 1,
+        thickness: 1,
+      ),
+    );
+  }
+
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return GetMaterialApp(
-      title: 'Astrbot-OpenQQ泡泡版',
-      theme: ThemeData(
-        colorSchemeSeed: Colors.primaries[3],
-      ),
-      // locale: const Locale('zh', 'CN'),
-      // locale: const Locale('en'),
-      localizationsDelegates: const [
-        S.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: S.delegate.supportedLocales,
-      // 使用路由管理
-      initialRoute: AppRoutes.main,
-      getPages: AppRoutes.routes,
+    return ValueListenableBuilder<int>(
+      valueListenable: ThemePreferences.revision,
+      builder: (context, _, __) {
+        final useSystem = ThemePreferences.followSystemAccent;
+        // Android 12+ 才有系统强调色；拿不到时回落自定义主题色。
+        final seed = useSystem && _systemAccent != null
+            ? _systemAccent!
+            : ThemePreferences.seedColor;
+
+        final lightScheme = ColorScheme.fromSeed(seedColor: seed);
+        final darkScheme = ColorScheme.fromSeed(
+          seedColor: seed,
+          brightness: Brightness.dark,
+        );
+
+        final Widget app = GetMaterialApp(
+              title: 'Astrbot-OpenQQ泡泡版',
+              theme: _theme(lightScheme),
+              darkTheme: _theme(darkScheme),
+              themeMode: ThemeMode.system,
+              // locale: const Locale('zh', 'CN'),
+              // locale: const Locale('en'),
+              localizationsDelegates: const [
+                S.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              supportedLocales: S.delegate.supportedLocales,
+              // 使用路由管理
+              initialRoute: AppRoutes.main,
+              getPages: AppRoutes.routes,
+        );
+        return app;
+      },
     );
   }
 }

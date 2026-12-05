@@ -1,8 +1,9 @@
-import 'dart:io';
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
+/// Material 3 版的外观组件。
+///
+/// 原实现是「背景图 + 毛玻璃 + 透明卡片」，现在统一改成 Material 3 的表面色/卡片，
+/// 保留原有类名与参数以便调用点不用改（`blur` / `opacity` 等参数保留但不再生效）。
 class BubbleBackground extends StatelessWidget {
   final String imagePath;
   final Widget child;
@@ -15,21 +16,9 @@ class BubbleBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasImage = imagePath.isNotEmpty && File(imagePath).existsSync();
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (hasImage)
-          Image.file(
-            File(imagePath),
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const _BubbleGradient(),
-          )
-        else
-          const _BubbleGradient(),
-        child,
-      ],
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: child,
     );
   }
 }
@@ -54,47 +43,17 @@ class GlassPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final normalizedOpacity = opacity.clamp(0.0, 0.95).toDouble();
-    final blurSigma = blur.clamp(0.0, 40.0).toDouble();
-    final panelColor = color ??
-        theme.colorScheme.surface.withValues(
-          alpha: theme.brightness == Brightness.dark
-              ? (normalizedOpacity * 0.68).clamp(0.0, 0.95).toDouble()
-              : normalizedOpacity,
-        );
+    final scheme = Theme.of(context).colorScheme;
 
-    return ClipRRect(
+    return Material(
+      color: color ?? scheme.surfaceContainerHigh,
+      elevation: 1,
+      shadowColor: scheme.shadow.withValues(alpha: 0.25),
       borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: panelColor,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: Colors.white.withValues(
-                alpha: (0.18 + normalizedOpacity * 0.38)
-                    .clamp(0.12, 0.56)
-                    .toDouble(),
-              ),
-              width: 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: (0.04 + normalizedOpacity * 0.10)
-                      .clamp(0.02, 0.14)
-                      .toDouble(),
-                ),
-                blurRadius: 26,
-                offset: const Offset(0, 14),
-              ),
-            ],
-          ),
-          child: child,
-        ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: padding ?? EdgeInsets.zero,
+        child: child,
       ),
     );
   }
@@ -118,57 +77,39 @@ class GlassAppBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SafeArea(
       bottom: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-        child: GlassPanel(
+        child: Material(
+          color: theme.colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(24),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          opacity: opacity,
-          blur: blur,
-          child: MediaQuery.withNoTextScaling(
-            child: Row(
-              children: [
-                if (leading != null) leading!,
-                if (leading != null) const SizedBox(width: 4),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                      overflow: TextOverflow.ellipsis,
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: MediaQuery.withNoTextScaling(
+              child: Row(
+                children: [
+                  if (leading != null) leading!,
+                  if (leading != null) const SizedBox(width: 4),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
-                ),
-                ...actions,
-              ],
+                  ...actions,
+                ],
+              ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BubbleGradient extends StatelessWidget {
-  const _BubbleGradient();
-
-  @override
-  Widget build(BuildContext context) {
-    return const DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFFBFE8FF),
-            Color(0xFFF7D8E8),
-            Color(0xFFD9F2DD),
-          ],
         ),
       ),
     );

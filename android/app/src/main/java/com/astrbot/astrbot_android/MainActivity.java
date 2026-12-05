@@ -221,6 +221,23 @@ public class MainActivity extends FragmentActivity {
                     } catch (Throwable ignored) {
                         result.success(null);
                     }
+                } else if ("system_accent".equals(call.method)) {
+                    if (android.os.Build.VERSION.SDK_INT < 31) {
+                        result.success(null);
+                        return;
+                    }
+                    Context context = getContext();
+                    if (context == null) {
+                        result.success(null);
+                        return;
+                    }
+                    try {
+                        int color = context.getResources()
+                                .getColor(android.R.color.system_accent1_500, context.getTheme());
+                        result.success(color);
+                    } catch (Throwable ignored) {
+                        result.success(null);
+                    }
                 } else {
                     result.notImplemented();
                 }

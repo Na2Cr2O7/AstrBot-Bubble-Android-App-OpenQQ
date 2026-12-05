@@ -11,12 +11,12 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
-import 'package:file_picker/file_picker.dart';
 import '../../controllers/terminal_controller.dart';
 import '../../../core/constants/scripts.dart' as scripts;
 import '../../../core/services/password_manager.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/environment_config.dart';
+import '../../../core/config/theme_preferences.dart';
 import '../../widgets/diagnostic_dialog.dart';
 import 'open_source_licenses_page.dart';
 
@@ -80,129 +80,6 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     if (selected == EnvironmentConfig.directProxy) return 'GitHub 原始链接';
     return EnvironmentConfig.labelForProxy(selected);
-  }
-
-  Future<void> _pickHomeBackground() async {
-    try {
-      final file = await FilePicker.pickFile(type: FileType.image);
-      final path = file?.path;
-      if (path == null || path.isEmpty) return;
-
-      Get.find<HomeController>().setHomeBackgroundPath(path);
-      Get.snackbar(
-        '已更新背景',
-        '主页背景图片已生效',
-        snackPosition: SnackPosition.BOTTOM,
-        duration: const Duration(seconds: 2),
-      );
-    } catch (e) {
-      Get.snackbar(
-        '选择失败',
-        e.toString(),
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
-    }
-  }
-
-  void _clearHomeBackground() {
-    Get.find<HomeController>().clearHomeBackgroundPath();
-    Get.snackbar(
-      '已清除背景',
-      '主页已恢复默认背景',
-      snackPosition: SnackPosition.BOTTOM,
-      duration: const Duration(seconds: 2),
-    );
-  }
-
-  Widget _buildOpacitySlider({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required double value,
-    required ValueChanged<double> onChanged,
-    double max = 0.95,
-    int divisions = 19,
-  }) {
-    final percent = (value * 100).round();
-    return ListTile(
-      leading: Icon(icon),
-      title: Row(
-        children: [
-          Expanded(child: Text(title)),
-          Text('$percent%'),
-        ],
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(subtitle),
-          Slider(
-            value: value.clamp(0.0, max).toDouble(),
-            min: 0.0,
-            max: max,
-            divisions: divisions,
-            label: '$percent%',
-            onChanged: onChanged,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHomeFontScaleStepper(HomeController controller) {
-    final scale = controller.homeFontScale.value;
-    final percent = (scale * 100).round();
-    const step = 0.05;
-    const minScale = 0.25;
-    const maxScale = 1.25;
-    return ListTile(
-      leading: const Icon(Icons.format_size),
-      title: Row(
-        children: [
-          const Expanded(child: Text('主页字体大小')),
-          Text('$percent%'),
-        ],
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('调整主页卡片、按钮和账号信息文字大小'),
-          Row(
-            children: [
-              IconButton(
-                tooltip: '缩小',
-                onPressed: scale <= minScale
-                    ? null
-                    : () => controller.setHomeFontScale(scale - step),
-                icon: const Icon(Icons.remove),
-              ),
-              Expanded(
-                child: Text(
-                  '$percent%',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              IconButton(
-                tooltip: '放大',
-                onPressed: scale >= maxScale
-                    ? null
-                    : () => controller.setHomeFontScale(scale + step),
-                icon: const Icon(Icons.add),
-              ),
-              TextButton(
-                onPressed: scale == 1.0
-                    ? null
-                    : () => controller.setHomeFontScale(1.0),
-                child: const Text('默认'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 
   void _disposeTextControllersSafely(
@@ -1133,6 +1010,53 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _pickSeedColor(BuildContext context) async {
+    final picked = await showDialog<Color>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('选择主题色'),
+        content: SizedBox(
+          width: 320,
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final color in ThemePreferences.palette)
+                InkWell(
+                  onTap: () => Navigator.of(context).pop(color),
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: ThemePreferences.seedColor.toARGB32() ==
+                            color.toARGB32()
+                        ? const Icon(Icons.check, color: Colors.white, size: 20)
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (picked != null) {
+      ThemePreferences.setSeedColor(picked);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -1165,79 +1089,44 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: const Text('BSD-3-Clause / OpenQQ AGPL-3.0'),
           onTap: () => Get.to(() => const OpenSourceLicensesPage()),
         ),
-        Obx(() {
-          final backgroundPath =
-              Get.find<HomeController>().homeBackgroundPath.value;
-          return ListTile(
-            leading: const Icon(Icons.image_outlined),
-            title: const Text('主页背景图片'),
-            subtitle: Text(backgroundPath.isEmpty ? '使用默认背景' : backgroundPath),
-            trailing: backgroundPath.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: '清除背景',
-                    onPressed: _clearHomeBackground,
-                    icon: const Icon(Icons.close),
+        ValueListenableBuilder<int>(
+          valueListenable: ThemePreferences.revision,
+          builder: (context, _, __) {
+            final followSystem = ThemePreferences.followSystemAccent;
+            final seed = ThemePreferences.seedColor;
+            return Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.palette_outlined),
+                  title: const Text('主题色'),
+                  subtitle: Text(
+                    followSystem ? '已跟随系统强调色，自定义颜色暂不生效' : '点击选择颜色',
                   ),
-            onTap: _pickHomeBackground,
-          );
-        }),
-        Obx(() {
-          final controller = Get.find<HomeController>();
-          return _buildHomeFontScaleStepper(controller);
-        }),
-        Obx(() {
-          final controller = Get.find<HomeController>();
-          return _buildOpacitySlider(
-            title: '卡片透明度',
-            subtitle: '调整主页卡片和底部菜单的毛玻璃底色',
-            icon: Icons.layers_outlined,
-            value: controller.cardGlassOpacity.value,
-            onChanged: controller.setCardGlassOpacity,
-          );
-        }),
-        Obx(() {
-          final controller = Get.find<HomeController>();
-          return _buildOpacitySlider(
-            title: '毛玻璃度',
-            subtitle: '调整背景被模糊的强度，越低越清晰',
-            icon: Icons.blur_on,
-            value: controller.glassBlurAmount.value,
-            max: 1.0,
-            divisions: 20,
-            onChanged: controller.setGlassBlurAmount,
-          );
-        }),
-        Obx(() {
-          final controller = Get.find<HomeController>();
-          return _buildOpacitySlider(
-            title: '顶部导航透明度',
-            subtitle: '调整顶部标题栏和 WebUI/终端标签栏',
-            icon: Icons.view_day_outlined,
-            value: controller.topNavGlassOpacity.value,
-            onChanged: controller.setTopNavGlassOpacity,
-          );
-        }),
-        Obx(() {
-          final controller = Get.find<HomeController>();
-          return _buildOpacitySlider(
-            title: '设置背景遮罩',
-            subtitle: '调整设置页全屏背景遮罩强度',
-            icon: Icons.filter_b_and_w_outlined,
-            value: controller.statusOverlayOpacity.value,
-            onChanged: controller.setStatusOverlayOpacity,
-          );
-        }),
-        Obx(() {
-          final controller = Get.find<HomeController>();
-          return _buildOpacitySlider(
-            title: '终端黑色遮罩',
-            subtitle: '调整终端透明背景上的黑色遮罩强度',
-            icon: Icons.terminal,
-            value: controller.terminalOverlayOpacity.value,
-            onChanged: controller.setTerminalOverlayOpacity,
-          );
-        }),
+                  trailing: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: seed,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                  ),
+                  enabled: !followSystem,
+                  onTap: followSystem ? null : () => _pickSeedColor(context),
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.color_lens_outlined),
+                  title: const Text('使用系统强调色'),
+                  subtitle: const Text('Android 12 及以上生效，旧系统沿用主题色'),
+                  value: followSystem,
+                  onChanged: ThemePreferences.setFollowSystemAccent,
+                ),
+              ],
+            );
+          },
+        ),
         ListTile(
           leading: const Icon(Icons.restart_alt),
           title: const Text('更新或重装 AstrBot'),
