@@ -401,6 +401,30 @@ componentRefused: NERONET_PUSH_REGISTRATION_FAILED   action: restart-qq
 > 结论更新：**「NeroNet 能否在 proot 里跑」这件事，目前答案是「能跑到登录、但收发消息不行」**。
 > 在拿到上游修复之前，不建议按第 4 节做完整 App 集成。
 
+### 11.1 方案 B（chroot）在本机不可行
+
+试过：这台设备的 Magisk 30.7 给出的 `su` 是**无 capabilities 的 uid 0**：
+
+```
+uid=0(root) ... context=u:r:magisk:s0
+CapEff: 0000000000000000        CapBnd: 0000000000000080
+```
+
+因此：读不到 `/data/data`（无 `CAP_DAC_OVERRIDE`）、`mount --bind` 失败（无 `CAP_SYS_ADMIN`）、
+`chroot` 需要的 `CAP_SYS_CHROOT` 也没有、`unshare -m` 直接 `Operation not permitted`。
+即**没有 capability 的 root 只等于 uid 0，无法搭 chroot 环境**。
+
+### 11.2 清缓存 / 持久登录后重试的结果
+
+- 清掉 `~/.cache/NeroNet` 与 `data/run/*`、杀掉残留 supervisor 与 QQ，用 REUSE+RESTART 重新接入；
+- 结果与之前一致：`NERONET_NATIVE_CLOSED`，3 次重启后 standby；
+- 说明不是缓存/登录时序的偶发问题。
+
+### 11.3 给上游的报告
+
+已按 issue 格式整理：[`docs/NeroNet-upstream-issue.md`](NeroNet-upstream-issue.md)，
+含环境、两处补丁代码、失败序列、已排除假设与 5 个具体问题。
+
 ## 10. 验证怎么做（脚本已就绪）
 
 验证脚本：[`scripts/neronet-spike.sh`](../scripts/neronet-spike.sh)。它在容器里跑完「身份 / 包校验 / 启动」三段，
