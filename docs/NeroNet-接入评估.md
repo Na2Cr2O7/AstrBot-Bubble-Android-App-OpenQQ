@@ -364,6 +364,43 @@ NERONET_PROOT_COMPAT=1 ./start.sh --profile ... --home ...
 3. 息屏/后台、杀进程恢复、QQ 退出重登等稳定性回归。
 4. Node 26（当前容器）→ 是否需要并存 Node 24（上游只测过 24）。
 
+## 11. 登录之后的新阻塞：原生组件注册消息接收失败
+
+2026-12-05 11:00 前后实测：扫码登录成功、QQ 稳定在线，但 NeroNet 在**登录瞬间**报
+
+```
+componentRefused: NERONET_PUSH_REGISTRATION_FAILED   action: restart-qq
+（上游语义：「在 QQ 里注册消息接收没有成功」，建议重启 QQ）
+```
+
+三次重启（每次 QQ 都自动重新登录）后仍失败 → `NERONET_NATIVE_CLOSED` → standby。
+
+后续再试（QQ 已持久登录）反而更早失败在
+`waiting: NERONET_WRAPPER_NOT_LOADED stage=module`：自动登录让 QQ 很快加载 `wrapper.node`，
+组件来不及 hook，就一直等。上游相关错误码有两类，正好对应两种时机：
+
+- `NERONET_LIVE_PROVIDER_WRAPPER_IS_NOT_ALREADY_LOADED`（wrapper 已加载，不是可接入时机）
+- `NERONET_WRAPPER_NOT_LOADED`（没看到 wrapper 加载）
+
+判断：
+
+- JS 侧（进程认领、路径比较）已经用补丁解决，**问题在闭源的 `neronet_live_binding.so` 内部**：
+  它在 PRoot（全程 ptrace 模拟）下注册 QQ 的消息接收通道失败。
+- 这不是配置问题：`NERONET_PUSH_REGISTRATION_FAILED` 没有可调参数，重启 QQ 是上游唯一建议且无效。
+- 需要上游修（提供 proot/非标准环境支持），或换不受 ptrace 影响的运行方式。
+
+可行的后续方向（按投入排序）：
+
+| 方向 | 说明 | 代价 |
+|---|---|---|
+| A. 给上游提 issue + 诊断包 | 用 `scripts/diagnostics-neronet.sh` 导出，附本补丁与上面的错误码序列 | 低 |
+| B. 有 root 的设备改 `chroot` 跑 rootfs | 绕开 ptrace，注入行为与普通 Linux 一致 | 中；只对已 root 设备有效 |
+| C. 等上游 proot 兼容 | 上游若加兼容开关，本补丁可退化为纯配置 | 不可控 |
+| D. 继续用 OpenQQ | 上游删库，仅存量安装可用，新装无法 clone | 高（不可持续） |
+
+> 结论更新：**「NeroNet 能否在 proot 里跑」这件事，目前答案是「能跑到登录、但收发消息不行」**。
+> 在拿到上游修复之前，不建议按第 4 节做完整 App 集成。
+
 ## 10. 验证怎么做（脚本已就绪）
 
 验证脚本：[`scripts/neronet-spike.sh`](../scripts/neronet-spike.sh)。它在容器里跑完「身份 / 包校验 / 启动」三段，

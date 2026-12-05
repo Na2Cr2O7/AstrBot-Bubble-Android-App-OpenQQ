@@ -209,9 +209,13 @@ fi
 log "使用包: $PKG ($(du -h "$PKG" | cut -f1))"
 log "sha256: $(sha256sum "$PKG" | cut -d' ' -f1)"
 
-rm -rf "$WORK"
-mkdir -p "$WORK"
-run "解压" tar -xzf "$PKG" -C "$WORK"
+if [ "${NERONET_SPIKE_REUSE:-0}" = 1 ] && [ -d "$WORK" ] && find "$WORK" -maxdepth 2 -name start.sh -print -quit | grep -q .; then
+  log "REUSE=1：复用已有工作目录 $WORK"
+else
+  rm -rf "$WORK"
+  mkdir -p "$WORK"
+  run "解压" tar -xzf "$PKG" -C "$WORK"
+fi
 NERO_DIR="$(find "$WORK" -maxdepth 2 -name 'scripts' -type d 2>/dev/null | head -n1 | xargs -r dirname)"
 if [ -z "$NERO_DIR" ] || [ ! -f "$NERO_DIR/start.sh" ]; then
   NERO_DIR="$(find "$WORK" -maxdepth 2 -name 'start.sh' -type f 2>/dev/null | head -n1 | xargs -r dirname)"
@@ -284,6 +288,11 @@ else
 fi
 
 section "6. 启动试验（非 root 身份）"
+if [ "${NERONET_SPIKE_RESTART:-0}" = 1 ] && [ -d "$NERO_HOME" ]; then
+  log "RESTART=1：先停掉可能已在运行的 supervisor（QQ 保留）"
+  ( cd "$NERO_DIR" && DISPLAY=:1 ./stop.sh --home "$NERO_HOME" ) >> "$REPORT" 2>&1 || true
+  sleep 2
+fi
 START_OK=0
 START_LOG="$WORK/start-as-$CUR_UID.log"
 RUN_START=0

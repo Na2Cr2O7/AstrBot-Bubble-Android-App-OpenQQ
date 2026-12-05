@@ -1070,6 +1070,7 @@ if [ -f "$HOME_PATH/__TARBALL__" ]; then cp -f "$HOME_PATH/__TARBALL__" "$UBUNTU
     final innerCmd =
         'NERONET_PROOT_ROOTFS=\$UBUNTU_PATH NERONET_PROOT_COMPAT=1 '
         'NERONET_SPIKE_KEEP=${nonRoot ? '1' : '0'} '
+        'NERONET_SPIKE_REUSE=1 NERONET_SPIKE_RESTART=1 '
         'NERONET_PKG=/root/$tarballName bash /root/neronet-spike.sh';
     buffer.writeln('login_ubuntu "$innerCmd"');
     // 3) 报告与诊断日志拷回 App 私有外部目录，方便 adb pull / 文件管理器查看
@@ -1077,9 +1078,13 @@ if [ -f "$HOME_PATH/__TARBALL__" ]; then cp -f "$HOME_PATH/__TARBALL__" "$UBUNTU
       'cp -f "\$UBUNTU_PATH/root/neronet-spike-"*.txt "$appDownloadDir/" 2>/dev/null || true',
     );
     buffer.writeln(
-      'for f in qq-output.log supervisor-metadata.jsonl startup-result.json; do '
-      'cp -f "\$UBUNTU_PATH/root/NeroNet-spike/data/\$f" "$appDownloadDir/\$f" 2>/dev/null || true; '
-      'done',
+      'cp -f "\$UBUNTU_PATH/root/NeroNet-spike/data/"*.log "$appDownloadDir/" 2>/dev/null || true',
+    );
+    buffer.writeln(
+      'cp -f "\$UBUNTU_PATH/root/NeroNet-spike/data/"*.json "$appDownloadDir/" 2>/dev/null || true',
+    );
+    buffer.writeln(
+      'cp -f "\$UBUNTU_PATH/root/NeroNet-spike/data/"*.jsonl "$appDownloadDir/" 2>/dev/null || true',
     );
     await terminalTabManager.addCommandTerminalTab(
       title: title,
