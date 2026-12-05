@@ -1011,6 +1011,30 @@ fi
     );
   }
 
+  /// NeroNet 接入验证（实验）：在容器里跑 scripts/neronet-spike.sh。
+  ///
+  /// [nonRoot] 为 true 时用 `PROOT_ID_ARGS="-i 1000:1000"` 起一个非 root 假身份的
+  /// proot 会话，用来验证 NeroNet 的 uid 校验能否通过（对应评估文档里的方案 A）。
+  Future<void> runNeroNetSpike({bool nonRoot = false}) async {
+    final title = nonRoot ? 'NeroNet 验证（非 root 会话）' : 'NeroNet 验证';
+    final spikeScript = 'bash /sdcard/Download/neronet-spike.sh';
+    final buffer = StringBuffer()
+      ..writeln('source ${RuntimeEnvir.homePath}/common.sh')
+      ..writeln('mkdir -p /storage/emulated/0/Download');
+    if (nonRoot) {
+      buffer.writeln('echo "[spike] proot 假身份: -i 1000:1000"');
+      buffer.writeln('PROOT_ID_ARGS="-i 1000:1000"');
+    } else {
+      buffer.writeln('echo "[spike] proot 假身份: -0（当前默认）"');
+    }
+    buffer.writeln('login_ubuntu ${_shellSingleQuote(spikeScript)}');
+    await terminalTabManager.addCommandTerminalTab(
+      title: title,
+      command: buffer.toString(),
+      showInTerminal: true,
+    );
+  }
+
   Future<void> startOpenCode({void Function()? onCommandDone}) async {
     await _openInstallerBootstrapTerminal(
       title: 'Start OpenCode',

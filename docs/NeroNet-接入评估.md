@@ -294,3 +294,40 @@ MVP（P0–P3）≈ **3–5 天**；可发布版本（含 P4–P5）≈ **1.5–
 4. **固定 QQ 版本组合**：`QQ 3.2.35 ⇄ NeroNet 2.1.2` 是目前唯一被上游测过的 ARM64 组合，写进版本白名单，
    升级任一侧时提示风险。
 5. **许可先落地**：不管走下载还是内置，先把 `LICENSES/` 与 `THIRD_PARTY_NOTICES.md` 补齐，避免发布后再补。
+
+## 8. 验证怎么做（脚本已就绪）
+
+验证脚本：[`scripts/neronet-spike.sh`](../scripts/neronet-spike.sh)。它在容器里跑完「身份 / 包校验 / 启动」三段，
+把结论写进 `/sdcard/Download/neronet-spike-<时间>.txt`，全程不改动 OpenQQ、AstrBot 配置和 QQ 数据。
+
+### 准备
+
+1. `NeroNet-2.1.2-linux-arm64.tar.gz`（5 MB，不带 Node 的那个）复制到手机 `Download` 目录
+   （脚本找不到时会尝试从 GitHub Release 下载）。
+2. `scripts/neronet-spike.sh` 也复制到 `Download`（CRLF 会自愈）。
+
+### 方式一：不需要重新打包（先试这个）
+
+App →「终端」→ 新建一个系统终端标签（`+`）→ 输入：
+
+```sh
+bash /sdcard/Download/neronet-spike.sh
+```
+
+### 方式二：用 App 的入口（需要重新打包 APK）
+
+设置 → **NeroNet 接入验证（实验）** → 选「当前会话」或「非 root 会话」
+（后者用 `PROOT_ID_ARGS="-i 1000:1000"` 起会话，对应方案 A）。
+
+### 报告怎么读
+
+| 报告里的 `RESULT:` | 含义 | 下一步 |
+|---|---|---|
+| `RESULT_START_OK` | 已在可用身份下启动到 ready | 直接进入 4.1 实现 |
+| `RESULT_B_OK` | setpriv 降权后 uid/stat 一致，自校验通过 | 走方案 B（零补丁，脚本里用 `setpriv` 拉起） |
+| `RESULT_NEED_I` | 自校验通过但本会话降权不可用 | 走方案 A：用「非 root 会话」重跑，仍需改 `scripts.dart` 参数 |
+| `RESULT_CURRENT` / `RESULT_NO_PACKAGE` / `RESULT_BAD_PACKAGE` | 环境或包有问题 | 把报告发回，按里面的 `-> exit` 定位 |
+
+报告里同时记录了这几件关键事实，便于判断后续风险：
+`stat /proc/self` 的 uid、`setpriv` 三个 stat 结果、`test-neronet.sh` 的输出、
+`start.sh` 尾部日志、`5100/status` JSON、`5099` 的 HTTP 码、以及 QQ 进程是否被拉起。

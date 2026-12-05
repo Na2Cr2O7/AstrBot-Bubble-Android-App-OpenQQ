@@ -495,8 +495,11 @@ login_ubuntu(){
     done
   fi
 
+  # proot 身份参数：默认 -0（fake root）。设置 PROOT_ID_ARGS="-i 1000:1000"
+  # 可让本次会话以非 root 假身份运行（NeroNet 等要求 id -u != 0 的程序用），
+  # 详见 docs/NeroNet-接入评估.md。
   exec $BIN/proot \
-    -0 \
+    ${PROOT_ID_ARGS:--0} \
     -r "$UBUNTU_PATH" \
     --link2symlink \
     -b /dev \
