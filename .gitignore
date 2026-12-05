@@ -201,3 +201,7 @@ temp/
 *.kate-swp
 
 .dsh-tmp/*
+
+# NeroNet 评估用本地样本：发布包体积大，NeroNet/ 是上游仓库克隆，都不入库
+NeroNet-*.tar.gz
+/NeroNet/
