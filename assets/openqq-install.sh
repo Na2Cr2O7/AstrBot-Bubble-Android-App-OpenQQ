@@ -5,8 +5,12 @@
 set -euo pipefail
 umask 077
 
-OPENQQ_VERSION="${OPENQQ_VERSION:-Latest}"
-OPENQQ_COMMIT="${OPENQQ_COMMIT:-1f86aa3}"
+OPENQQ_VERSION="${OPENQQ_VERSION:-v0.4.0}"
+# 源码仓库：feijx3/OpenQQ 已被清空成"空仓库壳"（HEAD 全是 0 字节文件），
+# 这里改用它的 JS 同源 fork CAMUNVS/OpenQQ（功能更多，CLI/配置与上游一致），并钉住 commit。
+OPENQQ_REPO_OWNER="${OPENQQ_REPO_OWNER:-CAMUNVS}"
+OPENQQ_REPO_NAME="${OPENQQ_REPO_NAME:-OpenQQ}"
+OPENQQ_COMMIT="${OPENQQ_COMMIT:-c0306d14d78729ef85544a3a4cb42ef7f4a188d3}"
 OPENQQ_DIR="${OPENQQ_DIR:-/root/OpenQQ}"
 OPENQQ_STATE_DIR="${OPENQQ_STATE_DIR:-/root/.openqq-android}"
 NODE_VERSION="${NODE_VERSION:-26.13.1}"
@@ -225,7 +229,7 @@ PY
 
 install_openqq() {
   local marker="$OPENQQ_STATE_DIR/installed.json"
-  if [ "$OPENQQ_FORCE_REINSTALL" != "1" ] && [ -f "$marker" ] && [ -d "$OPENQQ_DIR/.git" ]; then
+  if [ "$OPENQQ_FORCE_REINSTALL" != "1" ] && [ -f "$marker" ] && [ -s "$OPENQQ_DIR/src/main.mjs" ]; then
     if python3 - "$marker" "$OPENQQ_VERSION" "$NODE_VERSION" "$QQ_VERSION" <<'PY'
 import json, sys
 try:
@@ -265,11 +269,10 @@ PY
       log "旧目录已改名保留：$stash（可手动删除）"
     fi
   fi
-  # 上游 2026-11-30 起把仓库清空成了“空仓库壳”（HEAD 里全是 0 字节文件），
-  # 但钉住的 OPENQQ_COMMIT 仍可以用 codeload 按 SHA 取到 tag.gz。
-  # 所以先按 commit 下源码 tarball；失败再退回 git clone，并在最后校验源码非空。
+  # 源码来自 CAMUNVS/OpenQQ（feijx3/OpenQQ 的同源 fork；上游 2026-11-30 起被清空成空壳）。
+  # 先按 commit 下 codeload 源码 tarball；失败再退回 git clone，最后统一校验源码非空。
   local commit="${OPENQQ_COMMIT}"
-  local tarball_url="https://codeload.github.com/feijx3/OpenQQ/tar.gz/${commit}"
+  local tarball_url="https://codeload.github.com/${OPENQQ_REPO_OWNER}/${OPENQQ_REPO_NAME}/tar.gz/${commit}"
   local tarball="$TMPDIR/openqq-${commit}.tar.gz"
   local fetched=0
   mkdir -p "$OPENQQ_DIR"
@@ -283,7 +286,7 @@ PY
   if [ "$fetched" != 1 ]; then
     log "tarball 下载或解压失败，回退 git clone"
     rm -rf "$OPENQQ_DIR"
-    local repo="https://github.com/feijx3/OpenQQ.git"
+    local repo="https://github.com/${OPENQQ_REPO_OWNER}/${OPENQQ_REPO_NAME}.git"
     if ! git clone --depth 1 "$(proxy_url "$repo")" "$OPENQQ_DIR"; then
       git clone --depth 1 "$repo" "$OPENQQ_DIR" ||
         fail 'could not clone OpenQQ'
