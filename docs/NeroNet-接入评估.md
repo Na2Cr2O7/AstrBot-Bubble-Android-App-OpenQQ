@@ -295,7 +295,76 @@ MVP（P0–P3）≈ **3–5 天**；可发布版本（含 P4–P5）≈ **1.5–
    升级任一侧时提示风险。
 5. **许可先落地**：不管走下载还是内置，先把 `LICENSES/` 与 `THIRD_PARTY_NOTICES.md` 补齐，避免发布后再补。
 
-## 8. 验证怎么做（脚本已就绪）
+## 9. 真机验证结果（2026-12-05，OnePlus 6 / Android 10 / Magisk）
+
+### 9.1 结论
+
+**方案 A（`proot -i 1000:1000`）可用，但 NeroNet 需要 2 处 PRoot 兼容补丁**，否则卡在"认领 QQ 进程"。
+
+| 验证项 | 结果 | 证据 |
+|---|---|---|
+| `proot -i 1000:1000` 让 `id -u`=1000 | ✅ | `uid=1000 gid=1000`，`/`、`/root`、`/opt/QQ` 的 stat 都是 `1000:1000` |
+| 包完整性 + native 校验 | ✅ | `{"passed":true,"files":132,"nativeBuildMatched":true}` |
+| root 拦截 | ✅ 已绕过 | 该会话下 `start.sh` 不再报"请不要以 root 身份" |
+| QQ 版本识别（Capstone 反汇编） | ✅ | `qqBuild: 3.2.35-54395` |
+| 注入组件加载 | ✅ | `/proc/<qq>/maps` 里有 `neronet_live_binding.so` 的 r-xp/r--p/rw-p 段 |
+| 组件 ↔ supervisor 握手 | ❌→✅（打补丁后） | 补丁前 `component-not-loaded` 循环重启；补丁后 `waiting: NERONET_WAITING_FOR_LOGIN_SESSION` |
+| 进入"等待扫码"状态 | ✅ | `NeroNet 已启动。状态：还没有就绪：正在等待 QQ 完成登录。` |
+| 管理界面 / 状态页 / VNC | ✅ | 5099、5100 可访问；`websockify --web=/usr/share/novnc/` 时 6080 返回 200；5900 回 `RFB 003.008` |
+| 实际登录 + OneBot + AstrBot | ⏳ 待扫码后验证 | 需要第二台设备扫码 |
+
+### 9.2 根因（PRoot 的两个假象）
+
+`app/index.mjs` 用两个 `/proc` 事实来认领自己启动的 QQ 进程，在 PRoot 里都是假象：
+
+1. **`/proc/<pid>` 的 uid 不翻译**：PRoot 的 fake identity 只翻译文件系统 stat，
+   guest 里 `getuid()`=1000，而 `/proc/<pid>` 仍是宿主 uid(0)，
+   于是 `own(pid) = statSync('/proc/pid').uid === getuid()` 恒为 false。
+2. **`/proc/<pid>/maps` 里是宿主路径**：形如
+   `/data/data/<pkg>/files/usr/var/lib/proot-distro/installed-rootfs/ubuntu/root/.../neronet_live_binding.so`，
+   而 `mapsFile()` 拿它和 guest 路径比较，永远不相等 → 组件被归类为 `foreign`
+   → 记 `otherBuildLoaded` → 重启 QQ → 最终 `NERONET_QQ_RESTART_LIMIT`。
+
+> 顺带排除了两个猜测：① PRoot 不翻译 unix socket 路径，实测 guest 路径 94 字节可 bind、114 字节失败，
+> 就是普通 108 字节上限，与 `NERONET_NATIVE_ENDPOINT_INVALID` 无关；② setpriv 在本容器不可用
+> （`setresgid failed: Operation not permitted`），所以"会话内降权"这条路是死的。
+
+### 9.3 补丁
+
+[`scripts/neronet-proot-patch.mjs`](../scripts/neronet-proot-patch.mjs)，幂等，只改两个函数并同步
+`SHA256SUMS.txt`（NeroNet 启动前会校验整包 SHA256，所以必须同步）：
+
+1. `own(pid)`：`NERONET_PROOT_COMPAT=1` 时跳过 uid 比较（后续仍有 exe / cmdline / isMain 过滤）。
+2. `mapsFile(pid, file)`：新增 `neronetProotGuestPath()`，按 `NERONET_PROOT_ROOTFS` 前缀把 maps 里的
+   宿主路径还原成 guest 路径后再比较。
+
+调用方式：
+
+```sh
+node neronet-proot-patch.mjs <NeroNet 目录>          # 应用补丁 + 更新校验和
+NERONET_PROOT_ROOTFS=/data/data/<pkg>/files/usr/var/lib/proot-distro/installed-rootfs/ubuntu \
+NERONET_PROOT_COMPAT=1 ./start.sh --profile ... --home ...
+```
+
+保留 `NERONET_PROOT_COMPAT` 作为开关，未设置时行为与原版完全一致（上游若加了 proot 兼容可以直接关掉）。
+
+### 9.4 App 侧已落地的实验通道
+
+- `lib/core/constants/scripts.dart`：`login_ubuntu` 的 `-0` 参数化为 `${PROOT_ID_ARGS:--0}`
+- `HomeController.runNeroNetSpike()` + 设置页「NeroNet 接入验证（实验）+ 非 root 会话」
+- `assets/neronet-spike.sh`：容器内跑「身份 → socket 路径 → 包校验 → 打补丁 → 启动 → 抓诊断」，
+  报告与 `qq-output.log`/`supervisor-metadata.jsonl` 自动拷回
+  `/sdcard/Android/data/<pkg>/files/Download/`
+- `assets/neronet-proot-patch.mjs`：上面那个补丁（App 侧复制进 rootfs）
+
+### 9.5 待验证（下一步）
+
+1. 扫码登录后：`5100/status` 应变成 ready，`5099` 管理界面可进，OneBot 3000/3001 起来。
+2. AstrBot 联动：`integrations/astrbot/connect-astrbot.sh --astrbot-data /root/AstrBot/data`。
+3. 息屏/后台、杀进程恢复、QQ 退出重登等稳定性回归。
+4. Node 26（当前容器）→ 是否需要并存 Node 24（上游只测过 24）。
+
+## 10. 验证怎么做（脚本已就绪）
 
 验证脚本：[`scripts/neronet-spike.sh`](../scripts/neronet-spike.sh)。它在容器里跑完「身份 / 包校验 / 启动」三段，
 把结论写进 `/sdcard/Download/neronet-spike-<时间>.txt`，全程不改动 OpenQQ、AstrBot 配置和 QQ 数据。

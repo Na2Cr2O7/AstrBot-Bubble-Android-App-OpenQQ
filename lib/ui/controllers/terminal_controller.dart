@@ -9,6 +9,7 @@ import 'package:settings/settings.dart';
 import 'package:xterm/xterm.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/environment_config.dart';
@@ -1011,23 +1012,75 @@ fi
     );
   }
 
-  /// NeroNet 接入验证（实验）：在容器里跑 scripts/neronet-spike.sh。
+  /// NeroNet 接入验证（实验）：在容器里跑 neronet-spike.sh。
   ///
-  /// [nonRoot] 为 true 时用 `PROOT_ID_ARGS="-i 1000:1000"` 起一个非 root 假身份的
-  /// proot 会话，用来验证 NeroNet 的 uid 校验能否通过（对应评估文档里的方案 A）。
+  /// 脚本与安装包都先从 assets / App 私有外部目录复制进容器 rootfs，
+  /// 这样 `proot -i`（非 root 假身份）会话也能读到（直接读 /sdcard 会被 FUSE 拒绝）。
+  ///
+  /// [nonRoot] 为 true 时用 `PROOT_ID_ARGS="-i 1000:1000"` 起非 root 假身份会话，
+  /// 用来验证 NeroNet 的 uid 校验能否通过（对应评估文档里的方案 A）。
   Future<void> runNeroNetSpike({bool nonRoot = false}) async {
     final title = nonRoot ? 'NeroNet 验证（非 root 会话）' : 'NeroNet 验证';
-    final spikeScript = 'bash /sdcard/Download/neronet-spike.sh';
+    const tarballName = 'NeroNet-2.1.2-linux-arm64.tar.gz';
+    final home = RuntimeEnvir.homePath;
+
+    // 1) 脚本：assets → App 侧 home（随后由 App 侧 shell 拷进 rootfs）
+    await AssetsUtils.copyAssetToPath(
+      'assets/neronet-spike.sh',
+      '$home/neronet-spike.sh',
+    );
+    await AssetsUtils.copyAssetToPath(
+      'assets/neronet-proot-patch.mjs',
+      '$home/neronet-proot-patch.mjs',
+    );
+
+    // 2) 安装包：App 私有外部目录 → App 侧 home（App 进程自己有权限读）
+    var appDownloadDir = '/sdcard/Download';
+    var hasTarball = false;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      appDownloadDir =
+          '/storage/emulated/0/Android/data/${info.packageName}/files/Download';
+      final src = File('$appDownloadDir/$tarballName');
+      if (src.existsSync()) {
+        src.copySync('$home/$tarballName');
+        hasTarball = true;
+      }
+    } catch (_) {
+      // 拿不到包名就算了，脚本会回落到 /sdcard/Download 或联网下载
+    }
+
     final buffer = StringBuffer()
-      ..writeln('source ${RuntimeEnvir.homePath}/common.sh')
-      ..writeln('mkdir -p /storage/emulated/0/Download');
+      ..writeln('source $home/common.sh')
+      ..writeln('echo "[spike] 安装包: ${hasTarball ? '已就位' : '未找到，脚本会尝试下载'}"')
+      ..writeln(r'''
+mkdir -p "$UBUNTU_PATH/root"
+cp -f "$HOME_PATH/neronet-spike.sh" "$UBUNTU_PATH/root/neronet-spike.sh"
+cp -f "$HOME_PATH/neronet-proot-patch.mjs" "$UBUNTU_PATH/root/neronet-proot-patch.mjs"
+if [ -f "$HOME_PATH/__TARBALL__" ]; then cp -f "$HOME_PATH/__TARBALL__" "$UBUNTU_PATH/root/"; fi
+'''.replaceAll('__TARBALL__', tarballName));
     if (nonRoot) {
       buffer.writeln('echo "[spike] proot 假身份: -i 1000:1000"');
       buffer.writeln('PROOT_ID_ARGS="-i 1000:1000"');
     } else {
       buffer.writeln('echo "[spike] proot 假身份: -0（当前默认）"');
     }
-    buffer.writeln('login_ubuntu ${_shellSingleQuote(spikeScript)}');
+    // NERONET_PROOT_ROOTFS 用宿主路径，供打补丁后的 mapsFile() 还原 guest 路径；
+    // 这里必须用双引号让 App 侧 shell 先把 $UBUNTU_PATH 展开再传进 proot。
+    final innerCmd =
+        'NERONET_PROOT_ROOTFS=\$UBUNTU_PATH NERONET_PROOT_COMPAT=1 '
+        'NERONET_SPIKE_KEEP=${nonRoot ? '1' : '0'} '
+        'NERONET_PKG=/root/$tarballName bash /root/neronet-spike.sh';
+    buffer.writeln('login_ubuntu "$innerCmd"');
+    // 3) 报告与诊断日志拷回 App 私有外部目录，方便 adb pull / 文件管理器查看
+    buffer.writeln(
+      'cp -f "\$UBUNTU_PATH/root/neronet-spike-"*.txt "$appDownloadDir/" 2>/dev/null || true',
+    );
+    buffer.writeln(
+      'for f in qq-output.log supervisor-metadata.jsonl startup-result.json; do '
+      'cp -f "\$UBUNTU_PATH/root/NeroNet-spike/data/\$f" "$appDownloadDir/\$f" 2>/dev/null || true; '
+      'done',
+    );
     await terminalTabManager.addCommandTerminalTab(
       title: title,
       command: buffer.toString(),
