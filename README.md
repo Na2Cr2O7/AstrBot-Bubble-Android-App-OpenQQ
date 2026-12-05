@@ -1,8 +1,10 @@
-> **2026-12-05 更新**：`feijx3/OpenQQ` 上游仓库已被清空成“空仓库壳”（HEAD 里全是 0 字节文件），
-> 但 App 钉住的提交 `1f86aa3`（v0.4.0）仍可通过 codeload 按 SHA 取到。
-> 安装脚本已改为优先下载 `https://codeload.github.com/feijx3/OpenQQ/tar.gz/<commit>`，
-> 下载失败才退回 `git clone`，并在最后校验 `src/main.mjs` 非空——也就是说**新装用户仍然可以完成 OpenQQ 安装**。
-> 长期依赖仍有风险（上游随时可能连历史一起消失），备选：切换到活跃的 AGPL fork（如 `mlkdb/openqq-patch`）。
+> **2026-12-05 更新（打开这段前请先知道）**：原来的 `feijx3/OpenQQ` 已被清空成“空仓库壳”，
+> 仓库 HEAD 里全是 0 字节文件，`git clone --depth 1` 拿不到任何可构建的源码。
+> 现在安装脚本改为从 **`CAMUNVS/OpenQQ`**（同源 AGPL fork，功能更多）按固定 commit
+> `c0306d14d78729ef85544a3a4cb42ef7f4a188d3` 下载 `https://codeload.github.com/CAMUNVS/OpenQQ/tar.gz/<commit>`，
+> 失败才退回 `git clone`，并在最后校验 `src/main.mjs` / `package.json` 非空。
+> 另外修掉一个老 bug：安装标记以前写 `Latest`，而 App 里 `OpenQQDefaults.version` 是 `v0.4.0`，
+> 导致装完仍显示“请先在环境管理中安装 OpenQQ”。
 
 ## 🙏 致谢
 感谢以下开源项目为本 App 提供基础支持：
