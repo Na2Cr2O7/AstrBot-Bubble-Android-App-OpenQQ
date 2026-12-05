@@ -1,4 +1,8 @@
-[**OpenQQ**](https://github.com/OpenQQ/OpenQQ)上游已删库，本仓库停止更新。
+> **2026-12-05 更新**：`feijx3/OpenQQ` 上游仓库已被清空成“空仓库壳”（HEAD 里全是 0 字节文件），
+> 但 App 钉住的提交 `1f86aa3`（v0.4.0）仍可通过 codeload 按 SHA 取到。
+> 安装脚本已改为优先下载 `https://codeload.github.com/feijx3/OpenQQ/tar.gz/<commit>`，
+> 下载失败才退回 `git clone`，并在最后校验 `src/main.mjs` 非空——也就是说**新装用户仍然可以完成 OpenQQ 安装**。
+> 长期依赖仍有风险（上游随时可能连历史一起消失），备选：切换到活跃的 AGPL fork（如 `mlkdb/openqq-patch`）。
 
 ## 🙏 致谢
 感谢以下开源项目为本 App 提供基础支持：

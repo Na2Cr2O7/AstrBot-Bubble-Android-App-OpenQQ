@@ -253,14 +253,50 @@ PY
     cp -a "$OPENQQ_DIR/data" "$backup/data"
   fi
 
-  rm -rf "$OPENQQ_DIR"
-  log "Cloning OpenQQ Latest"
-  local repo="https://github.com/feijx3/OpenQQ.git"
-  if ! git clone  --depth 1 "$(proxy_url "$repo")" "$OPENQQ_DIR"; then
-    git clone  --depth 1 "$repo" "$OPENQQ_DIR" ||
-      fail 'could not clone OpenQQ'
+  # proot 的 --link2symlink 会在 .git/objects/pack 留下指向 .l2s.tmp_* 的悬空符号链接，
+  # 直接 rm -rf 会报 EPERM 并让 set -e 中止。这里先删 .git，再退化为改名保留。
+  if ! rm -rf "$OPENQQ_DIR" 2>/dev/null; then
+    log "旧目录清理受限（proot 悬空链接），先删 .git 再重试"
+    rm -rf "$OPENQQ_DIR/.git" 2>/dev/null || true
+    if ! rm -rf "$OPENQQ_DIR" 2>/dev/null; then
+      local stash="${OPENQQ_DIR}.old-$(date +%s)"
+      mv "$OPENQQ_DIR" "$stash" 2>/dev/null ||
+        fail "无法清理 $OPENQQ_DIR，请在系统设置里清除应用数据后重试"
+      log "旧目录已改名保留：$stash（可手动删除）"
+    fi
   fi
-  git -C "$OPENQQ_DIR" checkout --detach "$OPENQQ_COMMIT" >/dev/null 2>&1 || true
+  # 上游 2026-11-30 起把仓库清空成了“空仓库壳”（HEAD 里全是 0 字节文件），
+  # 但钉住的 OPENQQ_COMMIT 仍可以用 codeload 按 SHA 取到 tag.gz。
+  # 所以先按 commit 下源码 tarball；失败再退回 git clone，并在最后校验源码非空。
+  local commit="${OPENQQ_COMMIT}"
+  local tarball_url="https://codeload.github.com/feijx3/OpenQQ/tar.gz/${commit}"
+  local tarball="$TMPDIR/openqq-${commit}.tar.gz"
+  local fetched=0
+  mkdir -p "$OPENQQ_DIR"
+  log "Downloading OpenQQ ${commit} source tarball"
+  if curl_file "$(proxy_url "$tarball_url")" "$tarball" 2>/dev/null ||
+     curl_file "$tarball_url" "$tarball"; then
+    if tar -xzf "$tarball" -C "$OPENQQ_DIR" --strip-components=1 2>/dev/null; then
+      fetched=1
+    fi
+  fi
+  if [ "$fetched" != 1 ]; then
+    log "tarball 下载或解压失败，回退 git clone"
+    rm -rf "$OPENQQ_DIR"
+    local repo="https://github.com/feijx3/OpenQQ.git"
+    if ! git clone --depth 1 "$(proxy_url "$repo")" "$OPENQQ_DIR"; then
+      git clone --depth 1 "$repo" "$OPENQQ_DIR" ||
+        fail 'could not clone OpenQQ'
+    fi
+    git -C "$OPENQQ_DIR" fetch --depth 1 origin "$commit" >/dev/null 2>&1 || true
+    git -C "$OPENQQ_DIR" checkout --detach "$commit" >/dev/null 2>&1 || true
+  fi
+  rm -f "$tarball"
+  # 空壳仓库会让 npm ci 卡在 0 字节的 package.json 上，这里提前给出明确原因
+  if [ ! -s "$OPENQQ_DIR/src/main.mjs" ] || [ ! -s "$OPENQQ_DIR/package.json" ]; then
+    fail "OpenQQ 源码不完整（上游可能仍是空仓库壳）：请检查 $OPENQQ_DIR/src/main.mjs"
+  fi
+  log "OpenQQ source ready: $(grep -m1 '"version"' "$OPENQQ_DIR/package.json" | tr -d ' ,"')"
 
   if [ -d "$backup/config" ]; then
     mkdir -p "$OPENQQ_DIR/config"
