@@ -15,8 +15,8 @@
   - [**AstrBot-Bubble-Android-App**](https://github.com/MuFengDR/AstrBot-Bubble-Android-App)：原版AstrBot 泡泡版 项目
  - [**Code LFA**](https://github.com/nightmare-space/code_lfa)：提供安卓端 Ubuntu 容器环境
  - [**AstrBot**](https://docs.astrbot.app/)：强大的多平台聊天机器人框架
- - [**OpenQQ**](https://github.com/OpenQQ/OpenQQ)：当前 QQ 接入方案
-
+  - [**CAMUNVS/OpenQQ**](https://github.com/OpenQQ/OpenQQ)：[当前 QQ 接入方案](https://github.com/CAMUNVS/OpenQQ)
+ - ~~[**OpenQQ**](https://github.com/OpenQQ/OpenQQ)：当前 QQ 接入方案~~**删库了**
  - ~~[**NapCatQQ**](https://napneko.github.io/guide/napcat)：旧版 QQ 接入方案~~ **删库了,代码保留用于兼容，入口已隐藏**
 
 
@@ -263,9 +263,9 @@ OpenQQ 提供了一整套机器人开发和管理工具：
 
 ---
 
-> **NeroNet 接入试验已停用（2026-12-05）**：QQ 弹出「设备存在外挂或其他软件影响 QQ 正常使用」，
-> 时间点与 NeroNet 两次强制重启 QQ（登录前后各 3 次）高度吻合。已彻底移除 NeroNet 的进程、容器内数据、
+> **NeroNet 接入试验已停用（2026-12-05）**：
 > App 内入口与资产；详细时间线与判断见 [`docs/NeroNet-接入评估.md`](docs/NeroNet-接入评估.md) 第 12 节。
+> 未来可能计划重新加入。
 
 ## ⚡ 安装加速（2026-12-05）
 
