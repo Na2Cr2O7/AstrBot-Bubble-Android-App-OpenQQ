@@ -38,7 +38,10 @@ WORK="${NERONET_SPIKE_WORK:-/root/NeroNet-spike}"
 TS="$(date +%Y%m%d-%H%M%S)"
 
 REPORT=""
-for d in /sdcard/Download /storage/emulated/0/Download /root; do
+# 优先写 App 自己的外部目录（一定有权限），其次公共 Download，最后 /root
+for d in /storage/emulated/0/Android/data/*astrbot*/files/Download \
+         /sdcard/Android/data/*astrbot*/files/Download \
+         /sdcard/Download /storage/emulated/0/Download /root; do
   if mkdir -p "$d" 2>/dev/null && : > "$d/.neronet-write-test" 2>/dev/null; then
     rm -f "$d/.neronet-write-test" 2>/dev/null
     REPORT="$d/neronet-spike-$TS.txt"
@@ -122,7 +125,9 @@ PKG=""
 if [ -n "${NERONET_PKG:-}" ] && [ -f "${NERONET_PKG}" ]; then
   PKG="$NERONET_PKG"
 else
-  for f in /sdcard/Download/NeroNet-"$VER"-linux-arm64.tar.gz \
+  for f in /storage/emulated/0/Android/data/*astrbot*/files/Download/NeroNet-*-linux-arm64.tar.gz \
+           /sdcard/Android/data/*astrbot*/files/Download/NeroNet-*-linux-arm64.tar.gz \
+           /sdcard/Download/NeroNet-"$VER"-linux-arm64.tar.gz \
            /storage/emulated/0/Download/NeroNet-"$VER"-linux-arm64.tar.gz \
            /root/NeroNet-"$VER"-linux-arm64.tar.gz \
            /sdcard/Download/NeroNet-*-linux-arm64.tar.gz; do
